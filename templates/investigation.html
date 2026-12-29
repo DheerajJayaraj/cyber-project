@@ -1,0 +1,201 @@
+{% extends 'base.html' %}
+{% block title %}Investigation IR-{{ '%04d'|format(record.id) }} | Tracepoint{% endblock %}
+{% block content %}
+<div class="eyebrow"><a href="{{ url_for('dashboard') }}">OVERVIEW</a> / INVESTIGATION IR-{{ '%04d'|format(record.id) }}</div>
+<div class="heading-row">
+  <div>
+    <h1>{{ record.filename }}</h1>
+    <p class="sub">Analyzed {{ record.created_at }} · {{ events|length }} valid events{% if summary.time_start %} · Window {{ summary.time_start }} → {{ summary.time_end }}{% endif %}</p>
+  </div>
+  <div class="actions-row">
+    <a class="button" href="{{ url_for('evidence', investigation_id=record.id) }}">Original evidence ↓</a>
+    <a class="button" href="{{ url_for('printable_report', investigation_id=record.id) }}">Print view</a>
+    <a class="button" href="{{ url_for('pdf_report', investigation_id=record.id) }}">Download PDF ↓</a>
+    <a class="button primary" href="{{ url_for('report', investigation_id=record.id) }}">Download JSON ↓</a>
+    <form class="inline-form" action="{{ url_for('delete_case', investigation_id=record.id) }}" method="post">
+      <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
+      <button class="button danger" type="submit">Delete case</button>
+    </form>
+  </div>
+</div>
+
+{% if validation_errors %}
+<div class="note">
+  <b>{{ validation_errors|length }} input row(s) were skipped:</b>
+  <ul>{% for error in validation_errors %}<li>{{ error }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+<div class="note">Evidence SHA-256: <code>{{ record.evidence_sha256 or 'unavailable for older investigations' }}</code></div>
+
+<div class="stats stats-4">
+  <article class="stat"><span>EVENTS PARSED</span><strong>{{ events|length }}</strong><small>{{ summary.flagged_event_count }} flagged by rules</small></article>
+  <article class="stat"><span>DETECTIONS</span><strong>{{ findings|length }}</strong><small>Rule matches with explanations</small></article>
+  <article class="stat"><span>POTENTIAL INCIDENTS</span><strong>{{ incidents|length }}</strong><small>Correlated event groups</small></article>
+  <article class="stat"><span>ACTORS / SOURCES</span><strong>{{ summary.unique_users|length }} <em>/</em> {{ summary.unique_ips|length }}</strong><small>Unique users / IPs</small></article>
+</div>
+
+<div class="overview-grid">
+  <section class="card topology-card">
+    <div class="card-head">
+      <div>
+        <h2>Case Correlation Topology</h2>
+        <p class="card-sub">Source IP → User → Event Type graph for IR-{{ '%04d'|format(record.id) }}.</p>
+      </div>
+      <div class="topo-legend">
+        <span><i class="dot-red"></i> Flagged Path</span>
+        <span><i class="dot-cyan"></i> Observed</span>
+      </div>
+    </div>
+    <div class="topology-graph" data-graph='{{ topology_graph|tojson }}'></div>
+  </section>
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2>Event Volume Trend</h2>
+        <p class="card-sub">Chronological activity buckets in UTC.</p>
+      </div>
+    </div>
+    <div class="trend-legend">
+      <span><i class="dot-cyan"></i> Total</span>
+      <span><i class="dot-red"></i> Flagged</span>
+    </div>
+    <div class="volume-trend" data-trend='{{ volume_trend|tojson }}'></div>
+  </section>
+</div>
+
+<div class="overview-grid">
+  <section class="panel">
+    <div class="section-head"><div><h2>Incident severity</h2><p>Distribution of inferred incident groups.</p></div></div>
+    <div class="severity-donut" data-counts='{{ summary.severity_counts|tojson }}'></div>
+  </section>
+  <section class="panel">
+    <div class="section-head"><div><h2>Detection rules triggered</h2><p>Counts by rule across all normalized events.</p></div></div>
+    <div class="rule-bars" data-rules='{{ summary.rule_counts|tojson }}'></div>
+  </section>
+</div>
+
+<div class="toolbar">
+  <input id="case_search" class="control" type="search" placeholder="Search user, IP, event type, rule, or description...">
+  <select id="case_severity" class="control" aria-label="Filter by severity">
+    <option value="all">All severities</option>
+    <option value="critical">Critical</option>
+    <option value="high">High</option>
+    <option value="medium">Medium</option>
+    <option value="low">Low</option>
+    <option value="info">Info (unflagged)</option>
+  </select>
+  <select id="event_flag_filter" class="control" aria-label="Filter events by detection status">
+    <option value="all">All events</option>
+    <option value="flagged">Flagged only</option>
+    <option value="normal">Unflagged only</option>
+  </select>
+  <span id="filter_status" class="muted toolbar-status"></span>
+</div>
+
+<div class="tabs" role="tablist">
+  <button class="tab active" type="button" data-tab-target="timeline">Reconstructed timeline ({{ incidents|length }})</button>
+  <button class="tab" type="button" data-tab-target="events">All parsed events ({{ timeline|length }})</button>
+  <button class="tab" type="button" data-tab-target="findings">Detection details ({{ findings|length }})</button>
+</div>
+
+<div data-tab-panel="timeline">
+  <div class="section-head"><div><h2>Reconstructed timeline</h2><p>Observed entries are supplied log records; incident relationships are inferred.</p></div></div>
+  {% if incidents %}
+    {% for incident in incidents %}
+    <article class="incident" data-incident-card data-severity="{{ incident.severity|lower }}" data-search="{{ incident.id }} {{ incident.severity }} {{ incident.username }} {{ incident.source_ip }} {{ incident.score_explanation }} {% for e in incident.events %}{{ e.event_type }} {{ e.description }} {{ e.source_ref }} {% endfor %} {% for f in incident.findings %}{{ f.rule }} {% endfor %}">
+      <div class="incident-head">
+        <div>
+          <span class="severity {{ incident.severity|lower }}">{{ incident.severity }}</span>
+          <strong>{{ incident.id }}</strong>
+          <span class="muted">{{ incident.username }} · {{ incident.source_ip }}</span>
+        </div>
+        <span class="score">RISK {{ incident.score }}/100</span>
+      </div>
+      <p class="inference"><b>Inferred link:</b> {{ incident.inference }}</p>
+      <p class="score-line"><b>Risk calculation:</b> {{ incident.score_explanation }}</p>
+      <div class="timeline">
+        {% for event in incident.events %}
+        <div class="event">
+          <span class="event-dot"></span>
+          <time>{{ event.timestamp }}</time>
+          <div class="event-main">
+            <strong>{{ event.event_type or 'Event' }}</strong>
+            <p>{{ event.description or event.status }}</p>
+            <small>Observed · Evidence {{ event.source_ref }}{% if event.username %} · User {{ event.username }}{% endif %}{% if event.source_ip %} · Source {{ event.source_ip }}{% endif %}</small>
+          </div>
+          <div class="tag-stack">
+            {% for finding in incident.findings if finding.source_ref == event.source_ref %}
+            <span class="rule-tag">{{ finding.rule|replace('_',' ') }}</span>
+            {% endfor %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% if incident.recommendations %}
+      <div class="rec-box">
+        <strong>Recommended actions</strong>
+        <ul>{% for rec in incident.recommendations %}<li>{{ rec }}</li>{% endfor %}</ul>
+      </div>
+      {% endif %}
+    </article>
+    {% endfor %}
+  {% else %}
+    <div class="empty">No events matched the current detection rules. All {{ events|length }} normalized source events are available in the "All parsed events" tab and in the JSON report.</div>
+  {% endif %}
+</div>
+
+<div data-tab-panel="events" hidden>
+  <div class="section-head"><div><h2>All parsed events</h2><p>Every valid UTC-normalized record retained from the uploaded file.</p></div></div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>REF</th><th>TIMESTAMP (UTC)</th><th>EVENT TYPE</th><th>USER</th><th>SOURCE IP</th><th>STATUS</th><th>DESCRIPTION</th><th>MATCH</th></tr>
+      </thead>
+      <tbody>
+        {% for event in timeline %}
+        <tr data-event-row data-flagged="{{ 'true' if event.is_flagged else 'false' }}" data-severity="{{ event.highest_severity|lower }}" data-search="{{ event.source_ref }} {{ event.timestamp }} {{ event.event_type }} {{ event.username }} {{ event.source_ip }} {{ event.status }} {{ event.description }} {{ event.matched_rules|join(' ') }}">
+          <td><code>{{ event.source_ref }}</code></td>
+          <td>{{ event.timestamp }}</td>
+          <td>{{ event.event_type or '—' }}</td>
+          <td>{{ event.username or '—' }}</td>
+          <td>{{ event.source_ip or '—' }}</td>
+          <td>{{ event.status or '—' }}</td>
+          <td>{{ event.description or '—' }}</td>
+          <td>
+            {% if event.is_flagged %}
+              <span class="severity {{ event.highest_severity|lower }}">{{ event.highest_severity }}</span>
+            {% else %}
+              <span class="muted">Observed</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div data-tab-panel="findings" hidden>
+  <div class="section-head"><div><h2>Detection details</h2><p>Transparent rules explain why an event was flagged and its point contribution.</p></div></div>
+  {% if findings %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>RULE</th><th>SEVERITY</th><th>POINTS</th><th>EVIDENCE</th><th>EXPLANATION</th></tr></thead>
+      <tbody>
+        {% for finding in findings %}
+        <tr data-finding-row data-severity="{{ finding.severity|lower }}" data-search="{{ finding.rule }} {{ finding.severity }} {{ finding.source_ref }} {{ finding.explanation }}">
+          <td>{{ finding.rule|replace('_',' ') }}</td>
+          <td><span class="severity {{ finding.severity|lower }}">{{ finding.severity }}</span></td>
+          <td>+{{ finding.score }}</td>
+          <td>{{ finding.source_ref }}</td>
+          <td>{{ finding.explanation }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">No rule matches were found.</div>
+  {% endif %}
+</div>
+{% endblock %}

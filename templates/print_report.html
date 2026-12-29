@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Forensic report IR-{{ '%04d'|format(record.id) }}</title>
+  <style>
+    body{font:14px Arial,sans-serif;color:#17212b;max-width:980px;margin:32px auto;padding:0 24px}
+    header{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #173b45;padding-bottom:16px}
+    h1{font-size:25px;margin:0}h2{font-size:17px;margin-top:28px}p{line-height:1.5}
+    .meta,.muted{color:#566574;font-size:12px}.actions{display:flex;gap:8px}
+    button,a{padding:9px 12px;border:1px solid #91a0ad;border-radius:4px;background:white;color:#17212b;text-decoration:none;cursor:pointer}
+    .incident{border:1px solid #ccd4da;padding:14px;margin:12px 0;break-inside:avoid}
+    .severity{font-weight:bold}.timeline{border-left:2px solid #9daeb8;margin:14px 0 0 4px;padding-left:17px}
+    .event{padding:8px 0}.event time{font:11px monospace;color:#566574}.event strong{display:block;margin:4px 0}
+    .tag{font-size:11px;color:#455b68}.finding{padding:8px 0;border-bottom:1px solid #dce1e5}
+    .notice{background:#f0f4f6;padding:10px}
+    @media print{body{margin:0;max-width:none;padding:0}header{padding-bottom:12px}.actions{display:none}a{color:inherit}.incident{break-inside:avoid}}
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Forensic Investigation Report</h1>
+      <p class="meta">IR-{{ '%04d'|format(record.id) }} · {{ record.filename }} · {{ record.created_at }}</p>
+    </div>
+    <div class="actions">
+      <a href="{{ url_for('investigation', investigation_id=record.id) }}">Back to case</a>
+      <a href="{{ url_for('pdf_report', investigation_id=record.id) }}">Download PDF</a>
+      <button onclick="window.print()">Print / Save PDF</button>
+    </div>
+  </header>
+
+  <h2>Evidence</h2>
+  <p>Original file: {{ record.filename }}<br>SHA-256: {{ record.evidence_sha256 or 'unavailable for older investigations' }}</p>
+
+  <h2>Summary</h2>
+  <p>{{ events|length }} valid source events produced {{ findings|length }} rule findings and {{ incidents|length }} potential incident group(s).{% if validation_errors %} {{ validation_errors|length }} input row(s) were skipped during normalization.{% endif %}</p>
+  <p class="notice">Detection results are rule-based indicators. Correlations are inferred from matching username and source IP within 30 minutes of the group start. They do not establish that an attack occurred.</p>
+
+  <h2>Incident timelines</h2>
+  {% for incident in incidents %}
+  <section class="incident">
+    <p><span class="severity">{{ incident.severity }}</span> · <b>{{ incident.id }}</b> · Risk score {{ incident.score }}/100</p>
+    <p>User: {{ incident.username }} · Source: {{ incident.source_ip }}<br>Window: {{ incident.start }} — {{ incident.end }}</p>
+    {% if incident.score_explanation %}<p><b>Risk calculation:</b> {{ incident.score_explanation }}</p>{% endif %}
+    <p class="muted">{{ incident.inference }}</p>
+    <div class="timeline">
+      {% for event in incident.events %}
+      <div class="event">
+        <time>{{ event.timestamp }}</time>
+        <strong>{{ event.event_type or 'Event' }} — {{ event.description or event.status }}</strong>
+        <span class="tag">Evidence {{ event.source_ref }}{% if event.username %} · user {{ event.username }}{% endif %}{% if event.source_ip %} · source {{ event.source_ip }}{% endif %}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% if incident.recommendations %}
+    <p><b>Recommended actions:</b></p>
+    <ul>{% for rec in incident.recommendations %}<li>{{ rec }}</li>{% endfor %}</ul>
+    {% endif %}
+  </section>
+  {% else %}
+  <p>No events matched the current detection rules.</p>
+  {% endfor %}
+
+  <h2>Detection details</h2>
+  {% for finding in findings %}
+  <div class="finding"><b>{{ finding.rule|replace('_',' ') }} — {{ finding.severity }}</b> (+{{ finding.score }} pts) · {{ finding.source_ref }}<br>{{ finding.explanation }}</div>
+  {% else %}
+  <p>No rule findings.</p>
+  {% endfor %}
+
+  <h2>Recommended review steps</h2>
+  <ul>
+    <li>Verify the flagged activity against the original source system and its timezone.</li>
+    <li>Review whether the account and source address are expected for the user.</li>
+    <li>Preserve original logs and investigate privilege changes through an approved process.</li>
+  </ul>
+</body>
+</html>

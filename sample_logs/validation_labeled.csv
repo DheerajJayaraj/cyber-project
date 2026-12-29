@@ -1,0 +1,8 @@
+timestamp,event_type,username,source_ip,description,status,expected_suspicious
+2026-12-21T08:00:00Z,login_failure,casey,198.51.100.77,Failed login attempt,password rejected,true
+2026-12-21T08:02:00Z,login_failure,casey,198.51.100.77,Failed login attempt,password rejected,true
+2026-12-21T08:04:00Z,login_failure,casey,198.51.100.77,Failed login attempt,password rejected,true
+2026-12-21T08:07:00Z,access_denied,casey,198.51.100.77,Access denied to restricted console,denied,true
+2026-12-21T08:10:00Z,role_changed,casey,198.51.100.77,Role changed to administrator,review,true
+2026-12-21T08:15:00Z,login_success,jordan,203.0.113.12,Successful routine login,success,false
+2026-12-21T08:17:00Z,process_start,jordan,203.0.113.12,Pseudo terminal initialization,normal,false

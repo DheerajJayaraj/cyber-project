@@ -1,0 +1,8 @@
+{
+  "events": [
+    {"timestamp":"2026-12-20T09:00:00Z","event_type":"login_failure","username":"alex","source_ip":"198.51.100.24","description":"Failed login attempt","status":"password rejected"},
+    {"timestamp":"2026-12-20T09:02:00Z","event_type":"login_failure","username":"alex","source_ip":"198.51.100.24","description":"Failed login attempt","status":"password rejected"},
+    {"timestamp":"2026-12-20T09:04:00Z","event_type":"login_failure","username":"alex","source_ip":"198.51.100.24","description":"Failed login attempt","status":"password rejected"},
+    {"timestamp":"2026-12-20T09:09:00Z","event_type":"privilege_change","username":"alex","source_ip":"198.51.100.24","description":"Administrator role assigned","status":"review required"}
+  ]
+}

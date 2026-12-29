@@ -1,0 +1,7 @@
+timestamp,event_type,username,source_ip,description,status
+2026-12-20T09:00:00Z,login_failure,alex,198.51.100.24,Failed login attempt,password rejected
+2026-12-20T09:02:00Z,login_failure,alex,198.51.100.24,Failed login attempt,password rejected
+2026-12-20T09:04:00Z,login_failure,alex,198.51.100.24,Failed login attempt,password rejected
+2026-12-20T09:08:00Z,access_denied,alex,198.51.100.24,Access denied while opening admin console,denied
+2026-12-20T09:11:00Z,privilege_change,alex,198.51.100.24,Role changed to administrator,review required
+2026-12-20T10:30:00Z,login_success,sam,203.0.113.8,Successful login,success
