@@ -1,8 +1,7 @@
 {% extends 'base.html' %}
-{% block nav_overview %}active{% endblock %}
-{% block nav_incidents %}{% endblock %}
+{% block nav_command %}active{% endblock %}
 
-{% block topbar %}
+{% block topbar_left %}
 <div class="topbar-pills">
   <label class="pill-select">
     <span>Severity:</span>
@@ -33,169 +32,158 @@
     </select>
   </label>
 </div>
-<div class="topbar-right">
-  <div class="search-pill">
-    <input id="history_search" type="search" placeholder="Search case, file, rule...">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-  </div>
-  <span class="online-badge"><i></i> Offline</span>
+{% endblock %}
+
+{% block topbar_right %}
+<div class="search-pill">
+  <input id="history_search" type="search" placeholder="Search case, file, rule...">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
 </div>
+<span class="online-badge"><i></i> Local SQLite</span>
 {% endblock %}
 
 {% block content %}
-<div class="page-head">
-  <div>
-    <h1>Incidents Management</h1>
-    <p class="sub">Analyze, correlate, prioritize, and reconstruct forensic timelines from CSV and JSON logs.</p>
-  </div>
-  <div class="head-actions">
-    <a class="chip-btn" href="{{ url_for('dashboard') }}">↻ Refresh Data</a>
-    <button class="chip-btn accent" type="button" data-open-upload>↥ Upload Log</button>
-    <a class="chip-btn icon-only" href="#radar" title="Jump to Investigation Radar">↓</a>
-  </div>
-</div>
-
-<section id="upload_drawer" class="upload-drawer" {% if investigations %}hidden{% endif %}>
-  <form class="upload-form" action="{{ url_for('analyze_upload') }}" method="post" enctype="multipart/form-data">
-    <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
-    <div class="upload-icon">↥</div>
-    <div class="upload-copy">
-      <strong>Upload a system event log</strong>
-      <span id="selected_file_name">CSV or JSON · 10 MB max · preserved with SHA-256 digest</span>
+<!-- 1. COMMAND CENTRE -->
+<section id="command-centre" class="section-anchor">
+  <div class="page-head">
+    <div>
+      <h1>Command Centre</h1>
+      <p class="sub">Real-time view of parsed security logs, rule detections, inferred incidents, and SHA-256 preserved evidence.</p>
     </div>
-    <input id="log_file" type="file" name="log_file" accept=".csv,.json,application/json,text/csv" required>
-    <label class="chip-btn" for="log_file">Browse</label>
-    <button class="chip-btn accent" type="submit">Analyze →</button>
-    {% if investigations %}
-    <button class="chip-btn icon-only" type="button" data-close-upload title="Close upload panel">✕</button>
-    {% endif %}
-  </form>
-</section>
+    <div class="head-actions">
+      <a class="chip-btn" href="{{ url_for('dashboard') }}">↻ Refresh</a>
+      <button class="chip-btn accent" type="button" data-open-upload>↥ Upload Log</button>
+    </div>
+  </div>
 
-<div class="soc-grid">
-  <!-- LEFT COLUMN -->
-  <div class="col-left">
+  <!-- 2. EVIDENCE INTAKE (Drag & Drop) -->
+  <section id="upload_drawer" class="upload-drawer section-anchor" {% if investigations %}hidden{% endif %}>
+    <form class="upload-form" id="evidence-intake" action="{{ url_for('analyze_upload') }}" method="post" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
+      <div class="upload-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 20h16"/></svg>
+      </div>
+      <div class="upload-copy">
+        <strong>Evidence Intake — Upload CSV or JSON Security Log</strong>
+        <span id="selected_file_name">Drag &amp; drop CSV or JSON here, or browse (10 MB max · SHA-256 preserved)</span>
+      </div>
+      <input id="log_file" type="file" name="log_file" accept=".csv,.json,application/json,text/csv" required>
+      <label class="chip-btn" for="log_file">Browse File</label>
+      <button class="chip-btn accent" type="submit">Analyze →</button>
+      {% if investigations %}
+      <button class="chip-btn icon-only" type="button" data-close-upload title="Close upload panel">✕</button>
+      {% endif %}
+    </form>
+  </section>
+
+  <!-- 4-CARD KPI STRIP -->
+  <div class="kpi-strip">
+    <article class="kpi kpi-cyan">
+      <span class="kpi-label"><i class="kpi-dot cyan"></i> Open Cases</span>
+      <strong>{{ overview.investigation_count }}</strong>
+      <small>Persisted in SQLite</small>
+    </article>
+    <article class="kpi kpi-red">
+      <span class="kpi-label"><i class="kpi-dot red"></i> Critical Incidents</span>
+      <strong>{{ overview.severity_counts.Critical }}</strong>
+      <small>{{ overview.total_incidents }} total inferred incident(s)</small>
+    </article>
+    <article class="kpi kpi-green">
+      <span class="kpi-label"><i class="kpi-dot green"></i> Events Parsed</span>
+      <strong>{{ overview.total_events }}</strong>
+      <small>{{ overview.total_findings }} rule finding(s)</small>
+    </article>
+    <article class="kpi kpi-amber">
+      <span class="kpi-label"><i class="kpi-dot amber"></i> Avg Risk Score</span>
+      <strong>{{ overview.avg_risk_score }}<span class="kpi-unit">/100</span></strong>
+      <small>Higher = riskier · from rule weights</small>
+    </article>
+  </div>
+
+  <!-- ANALYTICS ROW: Severity Bar Chart + Posture Gauge + Rule Attribution -->
+  <div class="analytics-grid">
     <section class="card">
       <div class="card-head">
-        <h2>Posture Health Score</h2>
-        <span class="card-tag">Rule-Based</span>
+        <div>
+          <h2>Incidents by Severity</h2>
+          <p class="card-sub">Distribution of inferred incidents across saved cases.</p>
+        </div>
+        <span class="card-tag">{{ overview.total_incidents }} total</span>
+      </div>
+      <div class="severity-bars-chart" data-counts='{{ overview.severity_counts|tojson }}'></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>Posture Health Score</h2>
+          <p class="card-sub">Higher = healthier · normalized by case count.</p>
+        </div>
+        <span class="card-tag cyan">{{ overview.health_label }}</span>
       </div>
       <div class="health-gauge" data-score="{{ '' if overview.health_score is none else overview.health_score }}" data-label="{{ overview.health_label }}"></div>
       <div class="kv-list">
-        <div class="kv"><span>Active cases</span><strong>{{ overview.investigation_count }}</strong></div>
-        <div class="kv"><span>Critical incidents</span><strong class="txt-red">{{ overview.severity_counts.Critical }}</strong></div>
-        <div class="kv"><span>High incidents</span><strong class="txt-amber">{{ overview.severity_counts.High }}</strong></div>
-        <div class="kv"><span>Rule findings</span><strong>{{ overview.total_findings }}</strong></div>
-        <div class="kv status-row"><span>Engine Status</span><strong class="txt-cyan">● Operational</strong></div>
+        <div class="kv"><span>Critical</span><strong class="txt-red">{{ overview.severity_counts.Critical }}</strong></div>
+        <div class="kv"><span>High</span><strong class="txt-amber">{{ overview.severity_counts.High }}</strong></div>
+        <div class="kv"><span>Medium / Low</span><strong>{{ overview.severity_counts.Medium }} / {{ overview.severity_counts.Low }}</strong></div>
       </div>
     </section>
 
     <section class="card">
-      <div class="card-head">
-        <h2>Forensic Summary</h2>
-        <span class="card-tag cyan">Observed</span>
-      </div>
-      <p class="summary-box">{{ overview.forensic_summary }}</p>
-    </section>
-
-    <section class="card">
-      <div class="card-head">
-        <h2>Rule Attribution</h2>
-        <span class="card-tag">Top Rules</span>
-      </div>
-      <div class="rule-attribution-head">
-        <strong>{{ overview.total_findings }}</strong>
-        <small>total matches across {{ overview.investigation_count }} case(s)</small>
-      </div>
-      <div class="rule-bars" data-rules='{{ overview.rule_counts|tojson }}'></div>
-    </section>
-  </div>
-
-  <!-- CENTER COLUMN -->
-  <div class="col-center">
-    <section class="card topology-card" id="topology">
       <div class="card-head">
         <div>
-          <h2>Correlation Topology</h2>
-          <p class="card-sub">Source IP → User → Event Type relationships from uploaded logs.</p>
+          <h2>Rule Attribution</h2>
+          <p class="card-sub">Most frequently matched detection rules.</p>
         </div>
-        <div class="topo-legend">
-          <span><i class="dot-red"></i> Flagged Path</span>
-          <span><i class="dot-cyan"></i> Observed</span>
-        </div>
+        <span class="card-tag">{{ overview.total_findings }} matches</span>
       </div>
-      <div class="topology-graph" data-graph='{{ overview.topology_graph|tojson }}'></div>
-    </section>
-
-    <div class="kpi-strip">
-      <article class="kpi">
-        <span class="kpi-label"><i class="kpi-dot cyan"></i> Open Cases</span>
-        <strong>{{ overview.investigation_count }}</strong>
-        <small>Saved in SQLite</small>
-      </article>
-      <article class="kpi">
-        <span class="kpi-label"><i class="kpi-dot red"></i> Critical Incidents</span>
-        <strong>{{ overview.severity_counts.Critical }}</strong>
-        <small>Immediate review</small>
-      </article>
-      <article class="kpi">
-        <span class="kpi-label"><i class="kpi-dot green"></i> Events Parsed</span>
-        <strong>{{ overview.total_events }}</strong>
-        <small>Normalized UTC</small>
-      </article>
-      <article class="kpi">
-        <span class="kpi-label"><i class="kpi-dot amber"></i> Avg Risk Score</span>
-        <strong>{{ overview.avg_risk_score }}<span class="kpi-unit">/100</span></strong>
-        <small>Across incidents</small>
-      </article>
-    </div>
-
-    <section class="card radar-card" id="radar">
-      <div class="card-head">
-        <h2>Investigation Radar</h2>
-        <span id="history_count" class="card-tag"></span>
+      <div class="rule-bars" data-rules='{{ overview.rule_counts|tojson }}'></div>
+      <div class="kv-list">
+        <p class="summary-box">{{ overview.forensic_summary }}</p>
       </div>
-      {% if investigations %}
-      <div class="table-wrap compact">
-        <table>
-          <thead>
-            <tr><th>CASE ID</th><th>SOURCE FILE</th><th>TOP RULE</th><th>SEVERITY</th><th>EVENTS</th><th>CREATED</th></tr>
-          </thead>
-          <tbody>
-            {% for item in investigations %}
-            <tr class="clickable-row" data-history-row
-                data-severity="{{ item.highest_severity|lower }}"
-                data-format="{{ item.format|lower }}"
-                data-rules="{{ item.rules|join(' ')|lower }}"
-                data-search="IR-{{ '%04d'|format(item.id) }} {{ item.filename }} {{ item.created_at }} {{ item.highest_severity }} {{ item.top_rule }} {{ item.rules|join(' ') }}">
-              <td><a class="case-link" href="{{ url_for('investigation', investigation_id=item.id) }}">IR-{{ '%04d'|format(item.id) }}</a></td>
-              <td>{{ item.filename }}</td>
-              <td>{{ item.top_rule }}</td>
-              <td>
-                {% if item.highest_severity != 'None' %}
-                <span class="severity {{ item.highest_severity|lower }}">{{ item.highest_severity }}</span>
-                {% else %}
-                <span class="muted">None</span>
-                {% endif %}
-              </td>
-              <td>{{ item.event_count }}</td>
-              <td class="mono muted">{{ item.created_at[:16]|replace('T', ' ') }}</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% else %}
-      <div class="empty">No investigations yet. Use <strong>Upload Log</strong> above to analyze <code>sample_logs/authentication_logs.csv</code> or your own log file.</div>
-      {% endif %}
     </section>
   </div>
+</section>
 
-  <!-- RIGHT COLUMN -->
-  <div class="col-right">
-    <section class="card" id="timeline">
+<!-- 3. INCIDENT ANALYSIS + 4. INCIDENT TIMELINE -->
+<section id="incident-analysis" class="section-anchor">
+  <div class="main-split">
+    <div class="stack-col">
+      <section class="card topology-card" id="topology">
+        <div class="card-head">
+          <div>
+            <h2>Correlation Topology</h2>
+            <p class="card-sub">Observed Source IP → User → Event Type relationships across uploaded logs.</p>
+          </div>
+          <div class="topo-legend">
+            <span><i class="dot-red"></i> Flagged Path</span>
+            <span><i class="dot-cyan"></i> Observed</span>
+          </div>
+        </div>
+        <div class="topology-graph" data-graph='{{ overview.topology_graph|tojson }}'></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>Event Volume Trend</h2>
+            <p class="card-sub">Chronological observed vs flagged counts (UTC).</p>
+          </div>
+          <div class="trend-legend">
+            <span><i class="dot-cyan"></i> Total</span>
+            <span><i class="dot-red"></i> Flagged</span>
+          </div>
+        </div>
+        <div class="volume-trend" data-trend='{{ overview.volume_trend|tojson }}'></div>
+      </section>
+    </div>
+
+    <section class="card section-anchor" id="incident-timeline">
       <div class="card-head">
-        <h2>Recent Event Timeline</h2>
+        <div>
+          <h2>Incident Timeline</h2>
+          <p class="card-sub">Most recent normalized events across cases.</p>
+        </div>
         <span class="card-tag">Latest 7</span>
       </div>
       {% if overview.recent_timeline %}
@@ -215,21 +203,144 @@
       <p class="muted">Timeline entries appear once a CSV or JSON log is analyzed.</p>
       {% endif %}
     </section>
-
-    <section class="card">
-      <div class="card-head">
-        <div>
-          <h2>Event Volume Trend</h2>
-          <p class="card-sub">Observed vs flagged counts over time.</p>
-        </div>
-        <span class="card-tag">UTC</span>
-      </div>
-      <div class="trend-legend">
-        <span><i class="dot-cyan"></i> Total</span>
-        <span><i class="dot-red"></i> Flagged</span>
-      </div>
-      <div class="volume-trend" data-trend='{{ overview.volume_trend|tojson }}'></div>
-    </section>
   </div>
+</section>
+
+<!-- 6. INVESTIGATION HISTORY -->
+<section class="card section-anchor" id="investigation-history" style="margin-bottom: 14px;">
+  <div class="card-head">
+    <div>
+      <h2>Investigation History</h2>
+      <p class="card-sub">Filter by severity, file format, rule, or search query in the top bar. Click any row to open the full case.</p>
+    </div>
+    <span id="history_count" class="card-tag"></span>
+  </div>
+  {% if investigations %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>CASE ID</th>
+          <th>SOURCE FILE</th>
+          <th>TOP RULE</th>
+          <th>SEVERITY</th>
+          <th>EVENTS</th>
+          <th>INCIDENTS</th>
+          <th>CREATED (UTC)</th>
+          <th>ACTION</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in investigations %}
+        <tr class="clickable-row" data-history-row
+            data-severity="{{ item.highest_severity|lower }}"
+            data-format="{{ item.format|lower }}"
+            data-rules="{{ item.rules|join(' ')|lower }}"
+            data-search="IR-{{ '%04d'|format(item.id) }} {{ item.filename }} {{ item.created_at }} {{ item.highest_severity }} {{ item.top_rule }} {{ item.rules|join(' ') }}">
+          <td><a class="case-link" href="{{ url_for('investigation', investigation_id=item.id) }}">IR-{{ '%04d'|format(item.id) }}</a></td>
+          <td>{{ item.filename }}</td>
+          <td>{{ item.top_rule }}</td>
+          <td>
+            {% if item.highest_severity != 'None' %}
+            <span class="severity {{ item.highest_severity|lower }}">{{ item.highest_severity }}</span>
+            {% else %}
+            <span class="muted">None</span>
+            {% endif %}
+          </td>
+          <td class="mono">{{ item.event_count }}</td>
+          <td class="mono">{{ item.incident_count }}</td>
+          <td class="mono muted">{{ item.created_at[:16]|replace('T', ' ') }}</td>
+          <td>
+            <div class="row-actions">
+              <a class="chip-btn sm" href="{{ url_for('investigation', investigation_id=item.id) }}">Open</a>
+              <a class="chip-btn sm" href="{{ url_for('pdf_report', investigation_id=item.id) }}">PDF</a>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">No investigations yet. Use <strong>Upload Log</strong> above to analyze <code>sample_logs/authentication_logs.csv</code> or your own log file.</div>
+  {% endif %}
+</section>
+
+<!-- 5. FORENSIC EVIDENCE + 7. REPORTS -->
+<div class="evidence-grid">
+  <section class="card section-anchor" id="forensic-evidence">
+    <div class="card-head">
+      <div>
+        <h2>Forensic Evidence</h2>
+        <p class="card-sub">Preserved source logs with SHA-256 integrity digests.</p>
+      </div>
+      <span class="card-tag green">SHA-256 Verified</span>
+    </div>
+    {% if investigations %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>CASE</th><th>FILE</th><th>SHA-256 DIGEST</th><th>SKIPPED</th><th>DOWNLOAD</th></tr>
+        </thead>
+        <tbody>
+          {% for item in investigations %}
+          <tr>
+            <td><a class="case-link" href="{{ url_for('investigation', investigation_id=item.id) }}">IR-{{ '%04d'|format(item.id) }}</a></td>
+            <td>{{ item.filename }}</td>
+            <td>
+              {% if item.evidence_sha256 %}
+              <span class="hash-chip" title="{{ item.evidence_sha256 }}">
+                {{ item.evidence_sha256[:12] }}…{{ item.evidence_sha256[-6:] }}
+                <button class="chip-btn sm" type="button" data-copy-text="{{ item.evidence_sha256 }}">Copy</button>
+              </span>
+              {% else %}
+              <span class="muted">Unavailable</span>
+              {% endif %}
+            </td>
+            <td class="mono">{{ item.validation_error_count }}</td>
+            <td><a class="chip-btn sm" href="{{ url_for('evidence', investigation_id=item.id) }}">↓ Raw</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty">Uploaded CSV and JSON files are stored locally under <code>instance/evidence/</code> with recorded SHA-256 digests.</div>
+    {% endif %}
+  </section>
+
+  <section class="card section-anchor" id="reports">
+    <div class="card-head">
+      <div>
+        <h2>Reports &amp; Exports</h2>
+        <p class="card-sub">Generate downloadable JSON, PDF, and print-ready reports from saved cases.</p>
+      </div>
+      <span class="card-tag">PDF · JSON</span>
+    </div>
+    {% if investigations %}
+    <div class="reports-grid">
+      {% for item in investigations %}
+      <article class="report-tile">
+        <div class="report-tile-head">
+          <a class="case-link" href="{{ url_for('investigation', investigation_id=item.id) }}">IR-{{ '%04d'|format(item.id) }}</a>
+          {% if item.highest_severity != 'None' %}
+          <span class="severity {{ item.highest_severity|lower }}">{{ item.highest_severity }}</span>
+          {% else %}
+          <span class="muted">No incidents</span>
+          {% endif %}
+        </div>
+        <strong>{{ item.filename }}</strong>
+        <div class="row-actions">
+          <a class="chip-btn sm accent" href="{{ url_for('pdf_report', investigation_id=item.id) }}">PDF ↓</a>
+          <a class="chip-btn sm" href="{{ url_for('report', investigation_id=item.id) }}">JSON ↓</a>
+          <a class="chip-btn sm" href="{{ url_for('printable_report', investigation_id=item.id) }}">Print</a>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty">Reports become available as soon as an investigation is saved.</div>
+    {% endif %}
+  </section>
 </div>
 {% endblock %}

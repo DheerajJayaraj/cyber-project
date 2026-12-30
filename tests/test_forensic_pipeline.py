@@ -129,6 +129,34 @@ class DetectionAndCorrelationTests(unittest.TestCase):
         self.assertTrue(overview["recent_timeline"])
         self.assertIn("auth.csv" if False else "1 investigation", overview["forensic_summary"])
 
+    def test_posture_health_score_does_not_saturate_at_zero(self):
+        def make_case(case_id, severities):
+            return {
+                "id": case_id,
+                "filename": f"case-{case_id}.csv",
+                "data": {
+                    "events": [],
+                    "findings": [],
+                    "incidents": [{"severity": sev, "score": 100 if sev == "Critical" else 40} for sev in severities],
+                },
+            }
+
+        clean = build_soc_overview([make_case(1, [])])
+        self.assertEqual(clean["health_score"], 100)
+        self.assertEqual(clean["health_label"], "Healthy")
+
+        six_critical = build_soc_overview([make_case(i, ["Critical"]) for i in range(1, 7)])
+        self.assertEqual(six_critical["health_score"], 35)
+        self.assertEqual(six_critical["health_label"], "Critical")
+        self.assertEqual(six_critical["avg_risk_score"], 100)
+
+        higher_density = build_soc_overview([make_case(i, ["Critical", "Critical"]) for i in range(1, 7)])
+        self.assertLess(higher_density["health_score"], six_critical["health_score"])
+        self.assertGreater(higher_density["health_score"], 0)
+
+        mostly_clean = build_soc_overview([make_case(1, ["Critical"])] + [make_case(i, []) for i in range(2, 11)])
+        self.assertGreater(mostly_clean["health_score"], six_critical["health_score"])
+
 
 class LabeledSyntheticEvaluation(unittest.TestCase):
     def test_labelled_demo_metrics(self):

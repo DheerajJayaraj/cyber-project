@@ -203,7 +203,13 @@ def build_soc_overview(full_records: list[dict]) -> dict:
         + severity_counts["Low"] * 2
     )
     if full_records:
-        health_score = max(0, min(100, 100 - penalty))
+        if penalty == 0:
+            health_score = 100
+        else:
+            # Normalize severity penalty per investigation using a smooth rational curve
+            # so posture degrades monotonically without flat-lining at 0 after 5 Critical cases.
+            penalty_per_case = penalty / len(full_records)
+            health_score = max(1, min(100, round(100 / (1 + penalty_per_case / 12))))
         health_label = _health_label(health_score)
     else:
         health_score = None

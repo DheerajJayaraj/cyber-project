@@ -65,12 +65,15 @@ def list_all():
 def list_all_with_summary():
     with connection() as db:
         rows = db.execute(
-            "SELECT id,filename,created_at,event_count,incident_count,data_json FROM investigations ORDER BY id DESC"
+            "SELECT id,filename,created_at,event_count,incident_count,data_json,evidence_sha256,validation_errors_json FROM investigations ORDER BY id DESC"
         ).fetchall()
     result = []
     for row in rows:
         item = dict(row)
         data = json.loads(item.pop("data_json") or "{}")
+        validation_errors = json.loads(item.pop("validation_errors_json") or "[]")
+        item["validation_error_count"] = len(validation_errors)
+        item["validation_errors"] = validation_errors
         incidents = data.get("incidents") or []
         findings = data.get("findings") or []
         item["finding_count"] = len(findings)

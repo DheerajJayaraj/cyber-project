@@ -1,39 +1,70 @@
 {% extends 'base.html' %}
 {% block title %}Investigation IR-{{ '%04d'|format(record.id) }} | Tracepoint{% endblock %}
+{% block nav_analysis %}active{% endblock %}
+
 {% block content %}
-<div class="eyebrow"><a href="{{ url_for('dashboard') }}">OVERVIEW</a> / INVESTIGATION IR-{{ '%04d'|format(record.id) }}</div>
+<div class="eyebrow"><a href="{{ url_for('dashboard') }}">COMMAND CENTRE</a> / INVESTIGATION IR-{{ '%04d'|format(record.id) }}</div>
+
 <div class="heading-row">
   <div>
     <h1>{{ record.filename }}</h1>
     <p class="sub">Analyzed {{ record.created_at }} · {{ events|length }} valid events{% if summary.time_start %} · Window {{ summary.time_start }} → {{ summary.time_end }}{% endif %}</p>
   </div>
   <div class="actions-row">
-    <a class="button" href="{{ url_for('evidence', investigation_id=record.id) }}">Original evidence ↓</a>
-    <a class="button" href="{{ url_for('printable_report', investigation_id=record.id) }}">Print view</a>
+    <a class="button" href="{{ url_for('evidence', investigation_id=record.id) }}">Original Evidence ↓</a>
+    <a class="button" href="{{ url_for('printable_report', investigation_id=record.id) }}">Print View</a>
     <a class="button" href="{{ url_for('pdf_report', investigation_id=record.id) }}">Download PDF ↓</a>
     <a class="button primary" href="{{ url_for('report', investigation_id=record.id) }}">Download JSON ↓</a>
     <form class="inline-form" action="{{ url_for('delete_case', investigation_id=record.id) }}" method="post">
       <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
-      <button class="button danger" type="submit">Delete case</button>
+      <button class="button danger" type="submit">Delete Case</button>
     </form>
   </div>
 </div>
 
+<!-- FORENSIC EVIDENCE INTEGRITY BAR -->
+<div class="evidence-bar">
+  <div class="evidence-meta">
+    <strong>Forensic Evidence · SHA-256 Digest</strong>
+    <code>{{ record.evidence_sha256 or 'unavailable for older investigations' }}</code>
+  </div>
+  {% if record.evidence_sha256 %}
+  <button class="chip-btn sm" type="button" data-copy-text="{{ record.evidence_sha256 }}">Copy Digest</button>
+  {% endif %}
+</div>
+
 {% if validation_errors %}
 <div class="note">
-  <b>{{ validation_errors|length }} input row(s) were skipped:</b>
+  <b>{{ validation_errors|length }} input row(s) were skipped during normalization:</b>
   <ul>{% for error in validation_errors %}<li>{{ error }}</li>{% endfor %}</ul>
 </div>
 {% endif %}
-<div class="note">Evidence SHA-256: <code>{{ record.evidence_sha256 or 'unavailable for older investigations' }}</code></div>
 
-<div class="stats stats-4">
-  <article class="stat"><span>EVENTS PARSED</span><strong>{{ events|length }}</strong><small>{{ summary.flagged_event_count }} flagged by rules</small></article>
-  <article class="stat"><span>DETECTIONS</span><strong>{{ findings|length }}</strong><small>Rule matches with explanations</small></article>
-  <article class="stat"><span>POTENTIAL INCIDENTS</span><strong>{{ incidents|length }}</strong><small>Correlated event groups</small></article>
-  <article class="stat"><span>ACTORS / SOURCES</span><strong>{{ summary.unique_users|length }} <em>/</em> {{ summary.unique_ips|length }}</strong><small>Unique users / IPs</small></article>
+<!-- KPI STRIP -->
+<div class="kpi-strip">
+  <article class="kpi kpi-cyan">
+    <span class="kpi-label"><i class="kpi-dot cyan"></i> Events Parsed</span>
+    <strong>{{ events|length }}</strong>
+    <small>{{ summary.flagged_event_count }} flagged by rules</small>
+  </article>
+  <article class="kpi kpi-amber">
+    <span class="kpi-label"><i class="kpi-dot amber"></i> Detections</span>
+    <strong>{{ findings|length }}</strong>
+    <small>Rule matches with explanations</small>
+  </article>
+  <article class="kpi kpi-red">
+    <span class="kpi-label"><i class="kpi-dot red"></i> Potential Incidents</span>
+    <strong>{{ incidents|length }}</strong>
+    <small>Correlated event groups</small>
+  </article>
+  <article class="kpi kpi-green">
+    <span class="kpi-label"><i class="kpi-dot green"></i> Actors / Sources</span>
+    <strong>{{ summary.unique_users|length }}<span class="kpi-unit"> / {{ summary.unique_ips|length }}</span></strong>
+    <small>Unique users / source IPs</small>
+  </article>
 </div>
 
+<!-- TOPOLOGY + TREND -->
 <div class="overview-grid">
   <section class="card topology-card">
     <div class="card-head">
@@ -54,26 +85,29 @@
         <h2>Event Volume Trend</h2>
         <p class="card-sub">Chronological activity buckets in UTC.</p>
       </div>
-    </div>
-    <div class="trend-legend">
-      <span><i class="dot-cyan"></i> Total</span>
-      <span><i class="dot-red"></i> Flagged</span>
+      <div class="trend-legend">
+        <span><i class="dot-cyan"></i> Total</span>
+        <span><i class="dot-red"></i> Flagged</span>
+      </div>
     </div>
     <div class="volume-trend" data-trend='{{ volume_trend|tojson }}'></div>
   </section>
 </div>
 
+<!-- SEVERITY + RULES -->
 <div class="overview-grid">
   <section class="panel">
-    <div class="section-head"><div><h2>Incident severity</h2><p>Distribution of inferred incident groups.</p></div></div>
-    <div class="severity-donut" data-counts='{{ summary.severity_counts|tojson }}'></div>
+    <div class="section-head"><div><h2>Incident Severity Distribution</h2><p>Inferred incident groups by severity level.</p></div></div>
+    <div class="severity-bars-chart" data-counts='{{ summary.severity_counts|tojson }}'></div>
   </section>
   <section class="panel">
-    <div class="section-head"><div><h2>Detection rules triggered</h2><p>Counts by rule across all normalized events.</p></div></div>
+    <div class="section-head"><div><h2>Severity Breakdown &amp; Detection Rules</h2><p>Counts by rule across all normalized events.</p></div></div>
+    <div class="severity-donut" data-counts='{{ summary.severity_counts|tojson }}' style="margin-bottom: 14px;"></div>
     <div class="rule-bars" data-rules='{{ summary.rule_counts|tojson }}'></div>
   </section>
 </div>
 
+<!-- FILTERS -->
 <div class="toolbar">
   <input id="case_search" class="control" type="search" placeholder="Search user, IP, event type, rule, or description...">
   <select id="case_severity" class="control" aria-label="Filter by severity">
@@ -92,14 +126,15 @@
   <span id="filter_status" class="muted toolbar-status"></span>
 </div>
 
+<!-- TABS -->
 <div class="tabs" role="tablist">
-  <button class="tab active" type="button" data-tab-target="timeline">Reconstructed timeline ({{ incidents|length }})</button>
-  <button class="tab" type="button" data-tab-target="events">All parsed events ({{ timeline|length }})</button>
-  <button class="tab" type="button" data-tab-target="findings">Detection details ({{ findings|length }})</button>
+  <button class="tab active" type="button" data-tab-target="timeline">Reconstructed Timeline ({{ incidents|length }})</button>
+  <button class="tab" type="button" data-tab-target="events">All Parsed Events ({{ timeline|length }})</button>
+  <button class="tab" type="button" data-tab-target="findings">Detection Details ({{ findings|length }})</button>
 </div>
 
 <div data-tab-panel="timeline">
-  <div class="section-head"><div><h2>Reconstructed timeline</h2><p>Observed entries are supplied log records; incident relationships are inferred.</p></div></div>
+  <div class="section-head"><div><h2>Reconstructed Timeline</h2><p>Observed entries are supplied log records; incident relationships are inferred within a 30-minute window.</p></div></div>
   {% if incidents %}
     {% for incident in incidents %}
     <article class="incident" data-incident-card data-severity="{{ incident.severity|lower }}" data-search="{{ incident.id }} {{ incident.severity }} {{ incident.username }} {{ incident.source_ip }} {{ incident.score_explanation }} {% for e in incident.events %}{{ e.event_type }} {{ e.description }} {{ e.source_ref }} {% endfor %} {% for f in incident.findings %}{{ f.rule }} {% endfor %}">
@@ -140,12 +175,12 @@
     </article>
     {% endfor %}
   {% else %}
-    <div class="empty">No events matched the current detection rules. All {{ events|length }} normalized source events are available in the "All parsed events" tab and in the JSON report.</div>
+    <div class="empty">No events matched the current detection rules. All {{ events|length }} normalized source events are available in the "All Parsed Events" tab and in the JSON report.</div>
   {% endif %}
 </div>
 
 <div data-tab-panel="events" hidden>
-  <div class="section-head"><div><h2>All parsed events</h2><p>Every valid UTC-normalized record retained from the uploaded file.</p></div></div>
+  <div class="section-head"><div><h2>All Parsed Events</h2><p>Every valid UTC-normalized record retained from the uploaded file.</p></div></div>
   <div class="table-wrap">
     <table>
       <thead>
@@ -155,10 +190,10 @@
         {% for event in timeline %}
         <tr data-event-row data-flagged="{{ 'true' if event.is_flagged else 'false' }}" data-severity="{{ event.highest_severity|lower }}" data-search="{{ event.source_ref }} {{ event.timestamp }} {{ event.event_type }} {{ event.username }} {{ event.source_ip }} {{ event.status }} {{ event.description }} {{ event.matched_rules|join(' ') }}">
           <td><code>{{ event.source_ref }}</code></td>
-          <td>{{ event.timestamp }}</td>
+          <td class="mono">{{ event.timestamp }}</td>
           <td>{{ event.event_type or '—' }}</td>
           <td>{{ event.username or '—' }}</td>
-          <td>{{ event.source_ip or '—' }}</td>
+          <td class="mono">{{ event.source_ip or '—' }}</td>
           <td>{{ event.status or '—' }}</td>
           <td>{{ event.description or '—' }}</td>
           <td>
@@ -176,7 +211,7 @@
 </div>
 
 <div data-tab-panel="findings" hidden>
-  <div class="section-head"><div><h2>Detection details</h2><p>Transparent rules explain why an event was flagged and its point contribution.</p></div></div>
+  <div class="section-head"><div><h2>Detection Details</h2><p>Transparent rules explain why an event was flagged and its point contribution.</p></div></div>
   {% if findings %}
   <div class="table-wrap">
     <table>
@@ -186,8 +221,8 @@
         <tr data-finding-row data-severity="{{ finding.severity|lower }}" data-search="{{ finding.rule }} {{ finding.severity }} {{ finding.source_ref }} {{ finding.explanation }}">
           <td>{{ finding.rule|replace('_',' ') }}</td>
           <td><span class="severity {{ finding.severity|lower }}">{{ finding.severity }}</span></td>
-          <td>+{{ finding.score }}</td>
-          <td>{{ finding.source_ref }}</td>
+          <td class="mono">+{{ finding.score }}</td>
+          <td><code>{{ finding.source_ref }}</code></td>
           <td>{{ finding.explanation }}</td>
         </tr>
         {% endfor %}
